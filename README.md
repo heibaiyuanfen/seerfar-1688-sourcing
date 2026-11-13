@@ -44,6 +44,21 @@ SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" python run_new.py 128   # 指
 
 每批建议给独立的 `results` 与 `imgdir`，避免不同 SKU 的结果混在一个缓存里。`state`（登录态）可共用。`run_new.py` 用 `setdefault` 读取 `SEERFAR_CONFIG`，外部已设置时不会被覆盖。
 
+### 车型件 / 强型号批次：先建检索词映射
+
+混杂品类表用通用 `gen_kw()` 即可；重卡配件这类**车型、OEM 零件号、左右侧决定是不是同款**的批次，建议先跑 `build_keywords.py` 生成映射（输出到配置里 `keywords_json` 指向的路径），把车型、零件号、方位写进检索词，`batch_run.py` 会优先用它：
+
+```bash
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python build_keywords.py   # 生成 SKU -> 中文词
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python run_new.py 5        # 先跑 5 条验链路
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python make_sample.py 5    # 固化样本待审
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python run_new.py 86       # 全表（断点续跑）
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python post_audit.py       # 重点复核清单
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python make_visual.py 20   # 目视核对长图
+```
+
+`config.mybatch.json` 属于本机批次配置，已被 `.gitignore` 排除，不会进版本库。个别 SKU 因页面点击超时会写入 `results` 的空结果，全表跑完后把这些键从 `results` 里删掉、用相同命令再跑一次即可只补跑失败项。
+
 > **同图复用**：同款不同 SKU 共用同一张 OZON 主图时，脚本按图片 MD5 复用图搜结果（输入相同则结果必然相同），并在备注里标注来源 SKU。重复款多的店铺表能显著缩短耗时，且不会改变匹配结果。
 
 > **品牌词保留**：`gen_kw` 会优先把标题里的拉丁品牌/型号词（如 `Moleskine`、`ZHEXUANSP`）放进中文检索词，再拼品类词，便于 1688 检索与置信度计分。
@@ -84,7 +99,10 @@ SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" python run_new.py 128   # 指
 | `check_env.py` | 只读环境自检 |
 | `login_1688.py` | 有头 Chrome 等扫码登录，保存 `storage_state` |
 | `batch_run.py` | **主脚本**：以图搜款 → 抓候选 → 生成全表 xlsx |
+| `build_keywords.py` | 按「中文类目 + 俄文标题」生成本批 `SKU -> 中文检索词` 映射（车型件/强型号批次建议先跑） |
+| `make_sample.py` | 从全表截出前 N 条**真实抓取结果**，生成 `_样本5条_待审.xlsx` |
 | `post_audit.py` | 全表质检，产出分级「重点复核清单」 |
+| `make_visual.py` | 把 OZON 主图与 1688 Top1 主图并排拼成分页长图，供目视终审 |
 | `export_context.py` | 可选：导出对话上下文包（需另配 `export_*` 项） |
 
 **一次性探测脚本（保留作技术记录，日常无需运行）**
@@ -98,6 +116,7 @@ SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" python run_new.py 128   # 指
 - **DOM 脆弱**：卡片类名 `searchOfferWrapper--St2OXxYo`、主图 `mainImg--KwnHnbbk` 带构建 hash，1688 改版后需重调 `batch_run.py` 里的 `PARSE_CARDS` 与选择器。
 - **同款判定有假阳性**：置信度是「中文词元重合 + 图搜候选一致性 + 跨品类词降级」的启发式规则，**不是视觉二次校验**。实测早期版本 200 条里 58 行 Top1 明显跨品类、其中 18 行被误判为「高」。**置信度不能单独作为终审依据**，务必配合 `post_audit.py` 的清单人工复核。混杂品类表尤其要目视核对：图搜容易把套装配件或外观相近品当成主体。
 - **品牌商品 ≠ 同品牌货源**：Moleskine / Paperblanks 等品牌商品在 1688 图搜通常返回外观相近的通用款或仿款，属于「同类货源」而非品牌正品；成本仅供比价参考，终审须确认品牌与授权。
+- **车型专用件看的是型号而非外观**：重卡配件（陕汽德龙 / 解放 / 豪沃 / 汕德卡）里，同为一块镜壳或翘板开关，X6000 与 M3000S、左侧与右侧、7 针与 5 针插头都不能互换。图搜常返回外形相近的其它车型件，必须核对 OEM 号、左右侧与插头针数。
 - **1688 标价**常是单件/引流规格价（如 ¥0.17），不等于整套拿货价，需核对起批规格。
 - 风控策略可能变化；脚本已内置失败重置页面与 2.5 秒间隔，仍建议分批慢跑。
 
