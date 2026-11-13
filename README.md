@@ -102,6 +102,8 @@ SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python make_visual.py 20   # 目�
 | `build_keywords.py` | 按「中文类目 + 俄文标题」生成本批 `SKU -> 中文检索词` 映射（车型件/强型号批次建议先跑） |
 | `make_sample.py` | 从全表截出前 N 条**真实抓取结果**，生成 `_样本5条_待审.xlsx` |
 | `post_audit.py` | 全表质检，产出分级「重点复核清单」 |
+| `report_batch.py` | 交付表速览：成本/置信度/待补/改选/跨品类统计（只读） |
+| `check_vehicle_fit.py` | 车型件专用质检：比对检索词里的车型/型号/OEM 与 1688 标题，产出「车型核对清单」 |
 | `make_visual.py` | 把 OZON 主图与 1688 Top1 主图并排拼成分页长图，供目视终审 |
 | `export_context.py` | 可选：导出对话上下文包（需另配 `export_*` 项） |
 

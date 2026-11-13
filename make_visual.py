@@ -84,15 +84,16 @@ def main():
     made = []
     for page in range((len(rows) + PER_PAGE - 1) // PER_PAGE):
         chunk = rows[page * PER_PAGE:(page + 1) * PER_PAGE]
-        canvas = Image.new("RGB", (W, ROW_H * len(chunk) + 34), "FFFFFF")
+        # Pillow 13 起颜色字面量必须带 # 前缀，或直接用 RGB 元组
+        canvas = Image.new("RGB", (W, ROW_H * len(chunk) + 34), (255, 255, 255))
         d = ImageDraw.Draw(canvas)
-        d.rectangle([0, 0, W, 32], fill="2F5597")
+        d.rectangle([0, 0, W, 32], fill=(47, 85, 151))
         d.text((10, 7), "%s  ·  目视核对  OZON 主图 | 1688 图搜 Top1  ·  第 %d/%d 页" %
                (STEM[:40], page + 1, (len(rows) + PER_PAGE - 1) // PER_PAGE),
-               fill="FFFFFF", font=F_BIG)
+               fill=(255, 255, 255), font=F_BIG)
         for i, (r, sku, ru, kw, cn, cost, level) in enumerate(chunk):
             y = 32 + i * ROW_H
-            d.line([(0, y), (W, y)], fill="D9D9D9")
+            d.line([(0, y), (W, y)], fill=(217, 217, 217))
             a, b = load_pair(sku)
             for idx, path in enumerate((a, b)):
                 x = 8 + idx * 146
@@ -101,20 +102,20 @@ def main():
                         im = fit(Image.open(path))
                         canvas.paste(im, (x + (128 - im.width) // 2, y + 10 + (128 - im.height) // 2))
                     except Exception:
-                        d.text((x + 10, y + 50), "图片损坏", fill="999999", font=F_SMALL)
+                        d.text((x + 10, y + 50), "图片损坏", fill=(153, 153, 153), font=F_SMALL)
                 else:
-                    d.text((x + 10, y + 50), "无图", fill="999999", font=F_SMALL)
-            d.text((8, y + 132), "OZON", fill="666666", font=F_SMALL)
-            d.text((154, y + 132), "1688", fill="666666", font=F_SMALL)
+                    d.text((x + 10, y + 50), "无图", fill=(153, 153, 153), font=F_SMALL)
+            d.text((8, y + 132), "OZON", fill=(102, 102, 102), font=F_SMALL)
+            d.text((154, y + 132), "1688", fill=(102, 102, 102), font=F_SMALL)
             tx = 300
             d.text((tx, y + 8), "行%-3d SKU %s   置信度 %s   成本 ¥%s" % (r, sku, level, cost),
-                   fill="1F1F1F", font=F_BIG)
-            d.text((tx, y + 34), "检索词：" + clip(kw, 46), fill="2F5597", font=F_MID)
-            d.text((tx, y + 58), "1688：" + clip(cn, 50), fill="1F1F1F", font=F_MID)
-            d.text((tx, y + 84), "OZON：" + clip(ru, 56), fill="666666", font=F_SMALL)
+                   fill=(31, 31, 31), font=F_BIG)
+            d.text((tx, y + 34), "检索词：" + clip(kw, 46), fill=(47, 85, 151), font=F_MID)
+            d.text((tx, y + 58), "1688：" + clip(cn, 50), fill=(31, 31, 31), font=F_MID)
+            d.text((tx, y + 84), "OZON：" + clip(ru, 56), fill=(102, 102, 102), font=F_SMALL)
             if level in ("低", "中", "未匹配"):
-                d.rectangle([(W - 96, y + 8), (W - 8, y + 32)], fill="FFF2CC")
-                d.text((W - 88, y + 12), "需复核", fill="C00000", font=F_MID)
+                d.rectangle([(W - 96, y + 8), (W - 8, y + 32)], fill=(255, 242, 204))
+                d.text((W - 88, y + 12), "需复核", fill=(192, 0, 0), font=F_MID)
         out = os.path.join(OUTDIR, "visual_%s_p%d.png" % (STEM, page + 1))
         canvas.save(out)
         made.append(out)
