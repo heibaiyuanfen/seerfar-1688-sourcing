@@ -5,7 +5,8 @@
 - 主体是**浏览器自动化 + DOM 规则解析**（Playwright 驱动本机 Chrome），不是让大模型猜价格。
 - 同款图像相似度由 **1688 平台自己的以图搜款算法**完成；价格、运费、起批量、供应商、offerId 均为页面原值。
 - 成本 = 拿货价 + 国内运费；页面未标运费时写「待补」，**不做估算**。
-- 不改动源表，另存新 xlsx；原 34 列保留，右侧新增 14 列，OZON 高清图与货源主图嵌入单元格。
+- 不改动源表，另存新 xlsx；**源表原有列全部保留**（不同批次导出列数可能不同，脚本按 `max_column` 自动接在末尾），右侧新增 14 列，OZON 高清图与货源主图嵌入单元格。
+- 词典、置信度、复核列定位均与品类无关，可直接换任何一批 seerfar 表运行。
 
 ## 快速开始（3 步）
 
@@ -29,6 +30,20 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 
 > `check_env.py` 是纯只读检查，不访问网络、不启动浏览器、不修改表格。跑主脚本前先执行它。
 
+### 多表切换（同一目录跑不同批次）
+
+`SEERFAR_CONFIG` 可指向另一份 json，整体切换源表 / 输出 / 缓存，互不污染：
+
+```bash
+SEERFAR_CONFIG="D:/脚本/config.seerfar20261113.json" python check_env.py
+SEERFAR_CONFIG="D:/脚本/config.seerfar20261113.json" LIMIT=100 python batch_run.py
+# 等价的一键入口（避免 Windows 批处理的中文路径编码问题）
+python run_new.py 5      # 先跑 5 条样本
+python run_new.py 100    # 跑全表
+```
+
+每批建议给独立的 `results` 与 `imgdir`，避免不同 SKU 的结果混在一个缓存里。`state`（登录态）可共用。
+
 ## 配置
 
 优先级：**环境变量 > `config.local.json` > 通用默认值**。`config.local.json` 已被 `.gitignore` 排除，**不要提交**。
@@ -42,6 +57,11 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 | `profile` | `CHROME_PROFILE` | 登录用 Chrome 配置目录 | 脚本目录 |
 | `results` | `SEERFAR_RESULTS` | 增量抓取结果 | 脚本目录 `results.json` |
 | `imgdir` | `SEERFAR_IMGDIR` | 图片缓存目录 | 脚本目录 `sample_images/` |
+| `dst_full` / `audit_dst` | `SEERFAR_DST_FULL` / `SEERFAR_AUDIT_DST` | 交付表 / 复核清单文件名 | 按源表文件名自动派生 |
+| `keywords_json` | `SEERFAR_KEYWORDS_JSON` | 可选：`SKU -> 中文检索词` 人工校准表 | 空（全部自动生成） |
+| `category_terms` | `SEERFAR_CATEGORY_TERMS` | 可选：额外的同款特征词，参与置信度计分 | 空 |
+| `off_category` | `SEERFAR_OFF_CATEGORY` | 可选：整体替换跨品类词表 | 59 个通用词 |
+| — | `SEERFAR_CONFIG` | 指向另一份配置 json（多表切换） | `config.local.json` |
 | — | `LIMIT` | 本批处理条数 | `30` |
 
 把 `state` / `results` / `imgdir` 指向已有缓存，可以直接断点续跑，不必重新登录或重下图片。
@@ -53,6 +73,7 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 | 脚本 | 作用 |
 |---|---|
 | `config.py` | 集中配置，所有脚本从这里取路径 |
+| `run_new.py` | 新批次一键入口（设好 `SEERFAR_CONFIG` 再跑 `batch_run.py`） |
 | `check_env.py` | 只读环境自检 |
 | `login_1688.py` | 有头 Chrome 等扫码登录，保存 `storage_state` |
 | `batch_run.py` | **主脚本**：以图搜款 → 抓候选 → 生成全表 xlsx |
@@ -68,7 +89,7 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 ## 已知限制
 
 - **DOM 脆弱**：卡片类名 `searchOfferWrapper--St2OXxYo`、主图 `mainImg--KwnHnbbk` 带构建 hash，1688 改版后需重调 `batch_run.py` 里的 `PARSE_CARDS` 与选择器。
-- **同款判定有假阳性**：置信度是「图搜 Top1 + 标题关键词命中」的启发式规则。实测 200 条里 58 行 Top1 明显跨品类、其中 18 行被误判为「高」。**置信度不能单独作为终审依据**，务必配合 `post_audit.py` 的清单人工复核。
+- **同款判定有假阳性**：置信度是「中文词元重合 + 图搜候选一致性 + 跨品类词降级」的启发式规则，**不是视觉二次校验**。实测早期版本 200 条里 58 行 Top1 明显跨品类、其中 18 行被误判为「高」。**置信度不能单独作为终审依据**，务必配合 `post_audit.py` 的清单人工复核。混杂品类表尤其要目视核对：图搜容易把套装配件或外观相近品当成主体。
 - **1688 标价**常是单件/引流规格价（如 ¥0.17），不等于整套拿货价，需核对起批规格。
 - 风控策略可能变化；脚本已内置失败重置页面与 2.5 秒间隔，仍建议分批慢跑。
 
@@ -78,7 +99,7 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 - 源表、交付表、`results.json`、图片缓存均为业务数据，同样已排除。
 - 本仓库包含针对 1688 页面结构的抓取与风控规避逻辑，以及少量 1688 商品 ID／价格样例（见 `restore_sample.py`）。**本仓库按公开仓库发布**，上述内容会随之公开，请确认平台条款与公司数据外发合规要求；如日后需要限制访问，可在 GitHub 仓库设置中改为私有。
 
-## 输出列（原 34 列之后新增 14 列）
+## 输出列（接在源表最后一列之后新增 14 列）
 
 `OZON高清主图` · `中文检索关键词` · `1688搜索直达` · `货源链接` · `货源商品标题` · `拿货价(¥)` · `起批量` · `国内运费(¥)` · `成本合计(¥)` · `货源主图` · `匹配依据` · `置信度` · `审核状态` · `备注`
 

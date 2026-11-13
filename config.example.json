@@ -7,6 +7,9 @@
   "profile": "D:\\path\\to\\chrome_profile_1688",
   "results": "D:\\path\\to\\results.json",
   "imgdir": "D:\\path\\to\\sample_images",
+  "keywords_json": "",
+  "category_terms": [],
+  "off_category": [],
   "export_out": "",
   "export_jsonl": "",
   "export_zip": ""

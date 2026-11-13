@@ -57,6 +57,7 @@ else:
     add("WARN", "config.local.json", "不存在。复制 config.example.json 改名后填写，否则源表路径为空")
 
 if config:
+    add("PASS", "当前配置档", os.path.basename(config.CFG_PATH))
     # 4) 源表
     if config.SRC and os.path.exists(config.SRC):
         add("PASS", "源表 SRC", os.path.basename(config.SRC))

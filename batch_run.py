@@ -42,13 +42,11 @@ NEW_COLS = [
 ]
 WIDTHS = [20, 34, 15, 24, 34, 12, 10, 13, 13, 20, 34, 10, 12, 52]
 
-KEYWORDS = {
-    "1898568498": "7合1 数码清洁套装 灰色 键盘清洁刷 耳机清洁笔 喷雾瓶",
-    "1772626218": "7合1 数码清洁套装 键盘清洁刷 耳机清洁笔 屏幕清洁",
-    "3095634358": "耳机清洁刷 手机数码清洁刷 多功能小刷 3合1",
-    "4451407601": "数码清洁套装 手机 耳机 键盘 清洁刷",
-    "4773167780": "7合1 多功能清洁刷 白色 键盘 耳机 屏幕清洁套装",
-}
+# 人工校准过的「SKU -> 中文检索词」可选映射；不配置则全部由 gen_kw 自动生成。
+KEYWORDS = {}
+if KEYWORDS_JSON and os.path.exists(KEYWORDS_JSON):
+    with open(KEYWORDS_JSON, "r", encoding="utf-8") as _f:
+        KEYWORDS = json.load(_f)
 
 PARSE_CARDS = """els => els.slice(0, 6).map(e => {
   const txt = (e.innerText || '').trim();
@@ -72,22 +70,65 @@ PARSE_CARDS = """els => els.slice(0, 6).map(e => {
 })"""
 
 
+# 俄文标题 -> 中文检索词。按「先看组合词，再看单词」的顺序，做成与品类无关的通用词典，
+# 换任何一批 seerfar 表都不需要改代码；需要更准可在配置里给 keywords_json 人工校准。
+RU_DICT_REGEX = [
+    (r"7\s*в\s*1|7в1|7-in-1", "7合1"), (r"3\s*в\s*1|3в1|3-in-1", "3合1"),
+    (r"2\s*в\s*1|2в1|2-in-1", "2合1"), (r"5\s*в\s*1|5в1", "5合1"),
+]
+RU_DICT_WORDS = [
+    # 清洁 / 家居
+    ("пароочиститель", "蒸汽清洁机"), ("моющий пылесос", "洗地机"),
+    ("пылесос", "吸尘器"), ("химчистка", "深层清洁"),
+    ("щётк", "清洁刷"), ("щетк", "清洁刷"),
+    ("отпариватель", "挂烫机"), ("увлажнитель", "加湿器"),
+    ("вентилятор", "风扇"), ("обогреватель", "取暖器"),
+    ("кондиционер", "空调"), ("стиральн", "洗衣机"),
+    ("холодильник", "冰箱"), ("посуд", "餐具"),
+    ("полотенц", "毛巾"), ("подушк", "枕头"), ("постельн", "床品"),
+    ("светильник", "灯具"), ("ламп", "灯"), ("свеч", "蜡烛"),
+    ("ковр", "地毯"), ("мебел", "沙发家具"), ("уборк", "家用清洁"),
+    ("кухн", "厨房"), ("ванн", "卫浴"), ("окон", "窗户"),
+    # 数码 / 电子
+    ("геймпад", "游戏手柄"), ("контроллер", "游戏手柄"), ("джойстик", "游戏手柄"),
+    ("видеорегистратор", "行车记录仪"), ("шуруповерт", "电动螺丝刀"),
+    ("дрель", "电钻"), ("насос", "抽油泵"), ("аккумулятор", "电池"),
+    ("наушник", "耳机"), ("клавиатур", "键盘"), ("мышк", "鼠标"),
+    ("экра", "屏幕"), ("телефон", "手机"), ("ноутбук", "笔记本"),
+    ("планшет", "平板"), ("монитор", "显示器"), ("микрофон", "麦克风"),
+    ("колонк", "音箱"), ("роутер", "路由器"), ("принтер", "打印机"),
+    ("камер", "摄像头"), ("зарядн", "充电器"), ("кабель", "数据线"),
+    ("чехол", "保护套"), ("подставк", "支架"), ("часы", "手表"),
+    ("беспроводн", "无线"), ("bluetooth", "蓝牙"), ("проводн", "有线"),
+    ("steam", "Steam"), ("usb", "USB"),
+    # 服饰 / 其他
+    ("свитер", "毛衣"), ("джинсы", "牛仔裤"), ("костюм", "西装"),
+    ("обув", "鞋"), ("сумк", "包"), ("одежд", "服装"),
+    ("игрушк", "玩具"), ("косметик", "化妆品"), ("парфюм", "香水"),
+    ("набор", "套装"), ("инструмент", "工具"),
+    ("зеркало", "后视镜"), ("автомобил", "车载"),
+    # 颜色 / 规格
+    ("черн", "黑色"), ("бел", "白色"), ("сер", "灰色"),
+    ("красн", "红色"), ("син", "蓝色"), ("розов", "粉色"),
+]
+STOP_WORDS = {"1688货源", "1688同款", "货源", "同款", "oem", "现货"}
+
+
 def gen_kw(title):
     t = (title or "").lower()
     parts = []
-    for pat, word in [(r"7\s*в\s*1|7в1", "7合1"), (r"3\s*в\s*1|3в1", "3合1"),
-                      (r"2\s*в\s*1|2в1", "2合1")]:
+    for pat, word in RU_DICT_REGEX:
         if re.search(pat, t):
             parts.append(word)
-    for key, word in [("набор", "清洁套装"), ("щетк", "清洁刷"), ("щётк", "清洁刷"),
-                      ("наушник", "耳机"), ("клавиатур", "键盘"), ("экра", "屏幕"),
-                      ("телефон", "手机"), ("ноутбук", "笔记本"), ("бел", "白色"),
-                      ("сер", "灰色"), ("черн", "黑色")]:
+    for key, word in RU_DICT_WORDS:
         if key in t:
             parts.append(word)
     if not parts:
-        parts = ["数码清洁刷"]
-    return " ".join(dict.fromkeys(parts)) + " 1688货源"
+        # 兜底：提取标题里的拉丁字母型号/品牌词，不再写死任何品类
+        latin = [w for w in re.findall(r"[a-z0-9]{3,}", t)
+                 if w not in ("для", "или", "with", "the", "and")]
+        parts = [w.upper() if len(w) <= 4 else w.capitalize() for w in latin[:3]] or ["OZON同款"]
+    return " ".join(dict.fromkeys(parts))
 
 
 def load_results():
@@ -160,13 +201,44 @@ def search_one(page, img_path):
     return page.eval_on_selector_all("div.searchOfferWrapper--St2OXxYo", PARSE_CARDS)
 
 
-def confidence(cards):
+def _bigrams(s):
+    s = re.sub(r"[^\u4e00-\u9fa5a-zA-Z0-9]", "", s or "")
+    return set(s[i:i + 2] for i in range(len(s) - 1))
+
+
+def confidence(cards, kw=""):
+    """通用置信度 = 词元重合 + 图搜候选一致性，跨品类词降级。
+
+    混杂品类表里中文检索词未必能命中 1688 标题，因此额外用
+    Top1 与后两个候选的标题相似度衡量「图搜结果是否稳定」。
+    这是启发式规则，不是视觉二次校验，结论仍需人工终审。
+    """
     if not cards:
         return "未匹配", "", ""
-    hits = [k for k in ["七合一", "7合1", "清洁刷", "清洁套装", "键盘", "耳机", "除尘", "多功能", "清洁笔"]
-            if k in cards[0]["title"]]
-    level = "高" if len(hits) >= 2 else ("中" if hits else "低")
-    return level, "、".join(hits), "1688以图搜款Top1，共%d个候选" % len(cards)
+    title = cards[0]["title"] or ""
+    terms = [x for x in (kw or "").split() if len(x) >= 2 and x.lower() not in STOP_WORDS]
+    terms += CATEGORY_TERMS
+    hits = [k for k in dict.fromkeys(terms) if k in title]
+
+    a = _bigrams(title)
+    sims = []
+    for c in cards[1:3]:
+        b = _bigrams(c["title"])
+        if a and b:
+            sims.append(len(a & b) / len(a | b))
+    stability = sum(sims) / len(sims) if sims else 0.0
+
+    score = min(len(hits), 3) * 2 + (2 if stability >= 0.25 else (1 if stability >= 0.10 else 0))
+    level = "高" if score >= 4 else ("中" if score >= 2 else "低")
+    off = [k for k in OFF_CATEGORY if k in title]
+    if off:
+        level = {"高": "中", "中": "低"}.get(level, level)
+
+    basis = ("图搜Top1(共%d候选)；词元命中%d；候选一致性%.2f"
+             % (len(cards), len(hits), stability))
+    if off:
+        basis += "；疑似跨品类：" + "、".join(off[:3])
+    return level, "、".join(hits), basis
 
 
 # ---------- 1) 读取源表 ----------
@@ -268,7 +340,7 @@ for r, row in enumerate(rows, 2):
     cards = info.get("cards", [])
     if cards:
         top = cards[0]
-        level, hits, basis = confidence(cards)
+        level, hits, basis = confidence(cards, kw)
         cl = ws.cell(row=r, column=start + 3, value=top["offerId"] or "无ID")
         if top["offerId"]:
             cl.hyperlink = "https://detail.1688.com/offer/%s.html" % top["offerId"]

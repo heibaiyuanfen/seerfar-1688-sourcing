@@ -1,6 +1,11 @@
-# 本机配置（含个人路径，可能间接暴露账号目录）
+# 本机配置 / 每批配置（含个人路径，可能间接暴露账号目录）
 config.local.json
+config.*.json
+!config.example.json
 .env
+
+# 每批运行数据（抓取结果、图片缓存）
+data/
 
 # 登录凭证 —— 绝对不要提交
 1688_storage_state.json

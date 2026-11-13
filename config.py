@@ -11,10 +11,12 @@ import os
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 LOCAL_CFG = os.path.join(BASE, "config.local.json")
+# 多表并存：用 SEERFAR_CONFIG 指向另一份 json 即可整体切换，默认仍读 config.local.json
+CFG_PATH = os.environ.get("SEERFAR_CONFIG") or LOCAL_CFG
 
 _cfg = {}
-if os.path.exists(LOCAL_CFG):
-    with open(LOCAL_CFG, "r", encoding="utf-8") as _f:
+if os.path.exists(CFG_PATH):
+    with open(CFG_PATH, "r", encoding="utf-8") as _f:
         _cfg = json.load(_f)
 
 
@@ -48,13 +50,19 @@ def _out(name):
     return os.path.join(OUT_DIR, name)
 
 
-DST_FULL = get("dst_full", "SEERFAR_DST_FULL", _out("Seerfar-电子清洁刷_全表_已补全.xlsx"))
+def _stem_name(suffix):
+    """按源表文件名派生输出名，避免把上一批的品类名写死在结果文件里。"""
+    stem = os.path.splitext(os.path.basename(SRC))[0] if SRC else "Seerfar"
+    return _out(stem + suffix)
+
+
+DST_FULL = get("dst_full", "SEERFAR_DST_FULL", _stem_name("_已补全.xlsx"))
 DST_SAMPLE_FULL = get("dst_sample_full", "SEERFAR_DST_SAMPLE_FULL",
-                      _out("Seerfar-电子清洁刷_样本5条_完整版.xlsx"))
+                      _stem_name("_样本5条_完整版.xlsx"))
 DST_SAMPLE_SKELETON = get("dst_sample_skeleton", "SEERFAR_DST_SAMPLE_SKELETON",
-                          _out("Seerfar-电子清洁刷_样本5条_待审.xlsx"))
+                          _stem_name("_样本5条_待审.xlsx"))
 AUDIT_SRC = get("audit_src", "SEERFAR_AUDIT_SRC", DST_FULL)
-AUDIT_DST = get("audit_dst", "SEERFAR_AUDIT_DST", _out("Seerfar-电子清洁刷_重点复核清单.xlsx"))
+AUDIT_DST = get("audit_dst", "SEERFAR_AUDIT_DST", _stem_name("_重点复核清单.xlsx"))
 
 # ---- 运行期数据（默认放在脚本目录，可用配置指向已有缓存以断点续跑）----
 CHROME = _find_chrome()
@@ -63,11 +71,36 @@ PROFILE = get("profile", "CHROME_PROFILE", os.path.join(BASE, "chrome_profile_16
 RESULTS = get("results", "SEERFAR_RESULTS", os.path.join(BASE, "results.json"))
 IMGDIR = get("imgdir", "SEERFAR_IMGDIR", os.path.join(BASE, "sample_images"))
 OUT = IMGDIR
-FULL_IMG = os.path.join(IMGDIR, "ozon_full_1898568498.png")
+FULL_IMG = os.path.join(IMGDIR, "ozon_full.png")
 LOGIN_HINT = os.path.join(BASE, "1688_login_window.png")
 
 # ---- 批量条数 ----
 LIMIT = int(os.environ.get("LIMIT", "30"))
+
+
+# ---- 品类相关（按批次覆盖，避免把某一批的品类名写死）----
+def _terms(key, env):
+    v = os.environ.get(env)
+    if v:
+        return [x.strip() for x in v.split(",") if x.strip()]
+    return _cfg.get(key) or []
+
+
+# 命中即视为同款特征，用于置信度计分；留空则由脚本按中文检索词自动取词元
+CATEGORY_TERMS = _terms("category_terms", "SEERFAR_CATEGORY_TERMS")
+# 通用跨品类词：1688 图搜把配件/日用品当成主体时的典型信号
+DEFAULT_OFF_CATEGORY = [
+    "油画", "画笔", "丙烯", "颜料", "化妆刷", "散粉刷", "腮红", "眼线", "美术", "绘画", "油漆刷",
+    "牙刷", "牙缝刷", "牙间刷", "电动牙刷", "奶瓶", "婴儿", "磨牙", "棉签", "无尘净化",
+    "花洒", "淋浴", "莲蓬", "浴室", "瓷砖", "灶台", "燃气灶", "锅", "杯盖", "保温杯", "吸管刷", "水杯",
+    "服装", "裤夹", "裤架", "瑜伽", "按摩", "助听器", "3d打印", "热端", "榴莲", "穴位",
+    "手机壳", "保护套", "贴纸", "数据线", "充电线", "摇杆帽", "硅胶套", "华强北",
+    "拖把", "抹布", "毛巾", "尘袋", "滤网", "扫地机器人", "咖啡机", "榨汁机", "摇摇杯",
+]
+# 可在配置文件里用 off_category 整体替换
+OFF_CATEGORY = _terms("off_category", "SEERFAR_OFF_CATEGORY") or DEFAULT_OFF_CATEGORY
+# 可选的「SKU -> 中文检索词」映射 json（人工校准过的词条优先）
+KEYWORDS_JSON = get("keywords_json", "SEERFAR_KEYWORDS_JSON", "")
 
 # ---- 仅 export_context.py 使用（可选工具）----
 EXPORT_OUT = get("export_out", "EXPORT_OUT", "")
@@ -78,4 +111,5 @@ __all__ = [
     "BASE", "SRC", "OUT_DIR", "DST_FULL", "DST_SAMPLE_FULL", "DST_SAMPLE_SKELETON",
     "AUDIT_SRC", "AUDIT_DST", "CHROME", "STATE", "PROFILE", "RESULTS", "IMGDIR",
     "OUT", "FULL_IMG", "LOGIN_HINT", "LIMIT", "EXPORT_OUT", "EXPORT_JSONL", "EXPORT_ZIP",
+    "CFG_PATH", "CATEGORY_TERMS", "OFF_CATEGORY", "KEYWORDS_JSON",
 ]

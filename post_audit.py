@@ -14,18 +14,16 @@ DST = AUDIT_DST
 # SRC 由 config.py 提供
 # DST 由 config.py 提供
 
-# 明确属于其它品类的词：命中即说明 1688 图搜把不相干商品当成了主体
-OFF_CATEGORY = [
-    "牙刷", "油画", "画笔", "丙烯", "颜料", "化妆刷", "散粉刷", "腮红", "眼线",
-    "花洒", "淋浴", "莲蓬", "喷头", "浴室", "瓷砖", "灶台", "燃气灶", "锅",
-    "奶瓶", "杯盖", "保温杯", "吸管刷", "咖啡机", "榨汁机", "摇摇杯", "水杯",
-    "硅胶杯套", "服装", "裤夹", "裤架", "磨牙", "婴儿", "儿童丙烯",
-    "榴莲球", "穴位", "瑜伽", "3d打印", "热端", "Elegoo",
-    "电动牙刷", "扫地机", "无线电动刷", "原装博世", "电动清洁刷", "旋转无线",
-    "顺丰次日达", "无线蓝牙耳机", "蓝牙耳机air", "华强北",
-    "无尘净化棉签", "棉签海绵", "油画笔", "油漆刷", "美术", "绘画",
-    "牙缝刷", "牙间刷", "助听器", "按摩", "瑜伽",
-]
+# 跨品类词统一由 config.py 提供（默认通用词表，可在配置文件里用 off_category 覆盖）。
+# 这里不再内置某一批品类的专用词表。
+
+
+def col_of(ws, name):
+    """按表头名定位列：不同批次 seerfar 导出列数不同，绝对列号会读错。"""
+    for c in range(1, ws.max_column + 1):
+        if str(ws.cell(1, c).value or "").strip() == name:
+            return c
+    raise RuntimeError("交付表里找不到列「%s」，请确认是否已跑过 batch_run.py" % name)
 
 HEADERS = ["优先级", "主表行号", "OZON SKU", "OZON 标题(俄文)", "1688 图搜 Top1 标题",
            "拿货价(¥)", "国内运费(¥)", "成本合计(¥)", "原置信度", "复核原因", "建议动作"]
@@ -34,15 +32,18 @@ WIDTHS = [9, 11, 14, 40, 46, 12, 13, 13, 11, 34, 30]
 
 def main():
     ws = openpyxl.load_workbook(SRC)["Data"]
+    C = {n: col_of(ws, n) for n in
+         ("SKU", "标题", "货源商品标题", "拿货价(¥)", "国内运费(¥)",
+          "成本合计(¥)", "置信度")}
     rows = []
     for r in range(2, ws.max_row + 1):
-        sku = str(ws.cell(r, 6).value or "").replace(".0", "")
-        ru = str(ws.cell(r, 4).value or "")
-        top = str(ws.cell(r, 39).value or "")
-        price = ws.cell(r, 40).value
-        freight = ws.cell(r, 42).value
-        cost = ws.cell(r, 43).value
-        level = str(ws.cell(r, 46).value or "")
+        sku = str(ws.cell(r, C["SKU"]).value or "").replace(".0", "")
+        ru = str(ws.cell(r, C["标题"]).value or "")
+        top = str(ws.cell(r, C["货源商品标题"]).value or "")
+        price = ws.cell(r, C["拿货价(¥)"]).value
+        freight = ws.cell(r, C["国内运费(¥)"]).value
+        cost = ws.cell(r, C["成本合计(¥)"]).value
+        level = str(ws.cell(r, C["置信度"]).value or "")
 
         reasons = []
         hits = [k for k in OFF_CATEGORY if k in top]
