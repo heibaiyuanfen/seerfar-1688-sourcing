@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """批量：在图搜结果页内换图上传（绕开 punish），增量抓货源并生成全表交付。"""
+import hashlib
 import io
 import json
 import os
 import re
+import shutil
 import time
 from urllib.parse import quote
 
@@ -143,17 +145,51 @@ RU_DICT_WORDS = [
     ("копировальный шаблон", "仿形规"), ("подрамник", "画框"),
     ("маркер", "马克笔"), ("воблер", "路亚饵"), ("таро", "塔罗牌"),
     ("книг", "图书"), ("номер на авто", "车牌框"),
+    # 文具 / 纸品 / 本册
+    ("записная книжка", "笔记本"), ("блокнот", "笔记本"),
+    ("ежедневник", "日程本"), ("скетчбук", "速写本"),
+    ("рабочая тетрадь", "练习册"), ("тетрад", "练习本"),
+    ("альбом", "画册"), ("планер", "计划本"),
+    ("переплет", "精装本"), ("обложк", "封皮"),
+    ("бумаг", "纸品"), ("карандаш", "铅笔"), ("карандашей", "铅笔"),
+    ("ручка гелевая", "中性笔"), ("гелевая", "中性笔"),
+    ("шариков", "圆珠笔"), ("точилк", "卷笔刀"),
+    ("штамп", "印章"), ("курс", "教材"), ("руководство", "教材"),
+    ("учебн", "教材"), ("диск для записи", "刻录光盘"),
+    # 发饰 / 挂饰 / 箱包配件
+    ("аксессуаров для волос", "发饰套装"), ("для волос", "发饰"),
+    ("резинк", "发圈"), ("ободок", "发箍"), ("краб", "抓夹"),
+    ("подвеск", "挂饰"), ("шарм", "挂饰"), ("значок", "徽章"),
+    ("charms", "挂饰挂件"), ("снежинк", "雪花挂饰"),
+    ("вязаная сумка", "钩织包"), ("сумка через плечо", "斜挎包"),
+    ("кроссбоди", "斜挎包"), ("крючком", "钩织"), ("крючковая", "钩织"),
+    ("ремень для", "肩带"), ("карабин", "登山扣"),
+    ("фурнитур", "箱包配件"), ("аксессуары для сумки", "箱包配件"),
+    ("ароматизатор", "香薰包"), ("аромасаше", "香薰包"),
     # 颜色 / 规格（用完整词形，避免 «белье» 被误判成 «白色»）
     ("черный", "黑色"), ("чёрный", "黑色"), ("белый", "白色"),
     ("белая", "白色"), ("белое", "白色"), ("серый", "灰色"),
     ("красный", "红色"), ("синий", "蓝色"), ("розовый", "粉色"),
 ]
 STOP_WORDS = {"1688货源", "1688同款", "货源", "同款", "oem", "现货"}
+# 规格/通用词不应被当成品牌；保留原文大小写更有利用于 1688 检索
+BRAND_SKIP = {
+    "для", "или", "with", "the", "and", "class", "charms", "workbook",
+    "a4", "a5", "a6", "b6", "usb", "steam", "стандартный", "премиальная",
+    "листов", "штук", "мм", "см", "гб", "том", "шт",
+}
 
 
 def gen_kw(title):
-    t = (title or "").lower()
+    raw = title or ""
+    t = raw.lower()
     parts = []
+    # 品牌/型号型拉丁词优先：品牌同款检索里它比品类名更有区分力
+    latin = re.findall(r"[A-Za-z][A-Za-z0-9'&\-]{2,}", raw)
+    brands = [w for w in latin
+              if len(w) >= 4 and w.lower() not in BRAND_SKIP
+              and not re.fullmatch(r"[A-Za-z]\d+", w)]
+    parts.extend(list(dict.fromkeys(brands))[:2])
     for pat, word in RU_DICT_REGEX:
         if re.search(pat, t):
             parts.append(word)
@@ -161,11 +197,8 @@ def gen_kw(title):
         if key in t:
             parts.append(word)
     if not parts:
-        # 兜底：提取标题里的拉丁字母型号/品牌词，不再写死任何品类
-        latin = [w for w in re.findall(r"[a-z0-9]{3,}", t)
-                 if w not in ("для", "или", "with", "the", "and")]
-        parts = [w.upper() if len(w) <= 4 else w.capitalize() for w in latin[:3]] or ["OZON同款"]
-    return " ".join(list(dict.fromkeys(parts))[:5])
+        parts = ["OZON同款"]
+    return " ".join(list(dict.fromkeys(parts))[:6])
 
 
 def load_results():
@@ -278,6 +311,31 @@ def confidence(cards, kw=""):
     return level, "、".join(hits), basis
 
 
+def pick_best(cards, kw):
+    """图搜 Top1 常把图中配件/外观相近品当主体；在 Top6 里做一次保守的同类改选。
+
+    只用「中文词元命中 + 跨品类词扣分 + 原始排序先验」打分，
+    且仅当领先优势足够大、且选中项有正向品类命中时才改选，避免乱换。
+    """
+    if len(cards) < 2:
+        return 0, ""
+    terms = [x for x in (kw or "").split() if len(x) >= 2 and x.lower() not in STOP_WORDS]
+    terms = list(dict.fromkeys(terms + list(CATEGORY_TERMS)))
+
+    def score(i, c):
+        title = c.get("title") or ""
+        s = 2.0 * sum(1 for t in terms if t in title)
+        s -= 3.0 * sum(1 for t in OFF_CATEGORY if t in title)
+        s += max(0.0, 1.5 - 0.5 * i)   # 图搜原始排序的弱先验
+        return s
+
+    scores = [score(i, c) for i, c in enumerate(cards)]
+    best = max(range(len(cards)), key=lambda i: scores[i])
+    if best != 0 and scores[best] > scores[0] + 1.5 and scores[best] > 0:
+        return best, "图搜Top1疑似跨品类，已按同类词元改选候选%d" % (best + 1)
+    return 0, ""
+
+
 # ---------- 1) 读取源表 ----------
 wb0 = openpyxl.load_workbook(SRC, read_only=True, data_only=True)
 ws0 = wb0["Data"]
@@ -304,6 +362,20 @@ with sync_playwright() as p:
     page.goto(AIR_URL, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_selector("div.searchOfferWrapper--St2OXxYo", state="attached", timeout=30000)
 
+    def img_md5(path):
+        with open(path, "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()
+
+    # 同款不同 SKU 常共用同一张 OZON 主图；图搜输入相同则结果必然相同，可直接复用
+    seen_hash = {}
+    for row in batch:
+        sku0 = str(row[5] or "").replace(".0", "")
+        if not (sku0 in res and res[sku0].get("cards")):
+            continue
+        p0 = os.path.join(IMGDIR, "full_%s.png" % sku0)
+        if os.path.exists(p0):
+            seen_hash.setdefault(img_md5(p0), sku0)
+
     for i, row in enumerate(batch, 1):
         sku = str(row[5] or "").replace(".0", "")
         if sku in res and res[sku].get("cards"):
@@ -314,9 +386,23 @@ with sync_playwright() as p:
             res[sku] = {"cards": [], "err": "OZON图片下载失败"}
             save_results(res)
             continue
+        h = img_md5(img)
+        src = seen_hash.get(h)
+        if src and src != sku and res.get(src, {}).get("cards"):
+            res[sku] = {"cards": res[src]["cards"], "reused_from": src}
+            s0 = os.path.join(IMGDIR, "s_%s.png" % src)
+            s1 = os.path.join(IMGDIR, "s_%s.png" % sku)
+            if os.path.exists(s0) and not os.path.exists(s1):
+                shutil.copyfile(s0, s1)
+            print("[%d/%d] %s reuse(from %s) cards=%d" % (
+                i, len(batch), sku, src, len(res[src]["cards"])), flush=True)
+            save_results(res)
+            continue
         try:
             cards = search_one(page, img)
             res[sku] = {"cards": cards}
+            if cards:
+                seen_hash.setdefault(h, sku)
             print("[%d/%d] %s cards=%d top=%s ¥%s" % (
                 i, len(batch), sku, len(cards),
                 cards[0]["title"][:26] if cards else "-",
@@ -376,6 +462,9 @@ for r, row in enumerate(rows, 2):
     info = res.get(sku, {})
     cards = info.get("cards", [])
     if cards:
+        bi, rerank_note = pick_best(cards, kw)
+        if bi:
+            cards = [cards[bi]] + [c for i, c in enumerate(cards) if i != bi]
         top = cards[0]
         level, hits, basis = confidence(cards, kw)
         cl = ws.cell(row=r, column=start + 3, value=top["offerId"] or "无ID")
@@ -415,6 +504,11 @@ for r, row in enumerate(rows, 2):
             cf.font = Font(bold=True, color="C00000")
             cf.fill = PatternFill("solid", fgColor="FFF2CC")
         notes = ["提示：1688标价常为单件/引流规格价，请核对起批规格与实际拿货价"]
+        if rerank_note:
+            notes.append(rerank_note)
+        notes.extend(NOTES_EXTRA)
+        if info.get("reused_from"):
+            notes.append("与SKU %s 共用同一张OZON主图，图搜结果复用" % info["reused_from"])
         if top["promo"]:
             notes.append("页面价为新人价/限时价，请终审核对常规批发价")
         if top["supplier"]:

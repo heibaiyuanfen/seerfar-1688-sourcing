@@ -35,14 +35,20 @@ python post_audit.py          # 生成「重点复核清单.xlsx」
 `SEERFAR_CONFIG` 可指向另一份 json，整体切换源表 / 输出 / 缓存，互不污染：
 
 ```bash
-SEERFAR_CONFIG="D:/脚本/config.seerfar20261113.json" python check_env.py
-SEERFAR_CONFIG="D:/脚本/config.seerfar20261113.json" LIMIT=100 python batch_run.py
+SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" python check_env.py
+SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" LIMIT=128 python batch_run.py
 # 等价的一键入口（避免 Windows 批处理的中文路径编码问题）
-python run_new.py 5      # 先跑 5 条样本
-python run_new.py 100    # 跑全表
+python run_new.py 5      # 不指定配置时用默认档跑 5 条样本
+SEERFAR_CONFIG="D:/脚本/config.shop3149205.json" python run_new.py 128   # 指定配置跑全表
 ```
 
-每批建议给独立的 `results` 与 `imgdir`，避免不同 SKU 的结果混在一个缓存里。`state`（登录态）可共用。
+每批建议给独立的 `results` 与 `imgdir`，避免不同 SKU 的结果混在一个缓存里。`state`（登录态）可共用。`run_new.py` 用 `setdefault` 读取 `SEERFAR_CONFIG`，外部已设置时不会被覆盖。
+
+> **同图复用**：同款不同 SKU 共用同一张 OZON 主图时，脚本按图片 MD5 复用图搜结果（输入相同则结果必然相同），并在备注里标注来源 SKU。重复款多的店铺表能显著缩短耗时，且不会改变匹配结果。
+
+> **品牌词保留**：`gen_kw` 会优先把标题里的拉丁品牌/型号词（如 `Moleskine`、`ZHEXUANSP`）放进中文检索词，再拼品类词，便于 1688 检索与置信度计分。
+
+> **候选重排**：图搜 Top1 把套装配件或外观相近品当主体时，`pick_best` 会在 Top6 内按「中文词元命中 + 跨品类词扣分 + 原始排序先验」保守改选同类候选；只有领先足够大且选中项有正向品类命中才改，并在备注写明「已改选候选 N」。候选池里确实没有同类时保留原 Top1 并标低置信，不会硬换。
 
 ## 配置
 
@@ -60,7 +66,8 @@ python run_new.py 100    # 跑全表
 | `dst_full` / `audit_dst` | `SEERFAR_DST_FULL` / `SEERFAR_AUDIT_DST` | 交付表 / 复核清单文件名 | 按源表文件名自动派生 |
 | `keywords_json` | `SEERFAR_KEYWORDS_JSON` | 可选：`SKU -> 中文检索词` 人工校准表 | 空（全部自动生成） |
 | `category_terms` | `SEERFAR_CATEGORY_TERMS` | 可选：额外的同款特征词，参与置信度计分 | 空 |
-| `off_category` | `SEERFAR_OFF_CATEGORY` | 可选：整体替换跨品类词表 | 59 个通用词 |
+| `off_category` | `SEERFAR_OFF_CATEGORY` | 可选：本批次专属跨品类词，**追加**到通用词表（不覆盖） | 通用词表 |
+| `notes_extra` | — | 可选：追加到每行备注的提示（如品牌商品风险提示） | 空 |
 | — | `SEERFAR_CONFIG` | 指向另一份配置 json（多表切换） | `config.local.json` |
 | — | `LIMIT` | 本批处理条数 | `30` |
 
@@ -90,6 +97,7 @@ python run_new.py 100    # 跑全表
 
 - **DOM 脆弱**：卡片类名 `searchOfferWrapper--St2OXxYo`、主图 `mainImg--KwnHnbbk` 带构建 hash，1688 改版后需重调 `batch_run.py` 里的 `PARSE_CARDS` 与选择器。
 - **同款判定有假阳性**：置信度是「中文词元重合 + 图搜候选一致性 + 跨品类词降级」的启发式规则，**不是视觉二次校验**。实测早期版本 200 条里 58 行 Top1 明显跨品类、其中 18 行被误判为「高」。**置信度不能单独作为终审依据**，务必配合 `post_audit.py` 的清单人工复核。混杂品类表尤其要目视核对：图搜容易把套装配件或外观相近品当成主体。
+- **品牌商品 ≠ 同品牌货源**：Moleskine / Paperblanks 等品牌商品在 1688 图搜通常返回外观相近的通用款或仿款，属于「同类货源」而非品牌正品；成本仅供比价参考，终审须确认品牌与授权。
 - **1688 标价**常是单件/引流规格价（如 ¥0.17），不等于整套拿货价，需核对起批规格。
 - 风控策略可能变化；脚本已内置失败重置页面与 2.5 秒间隔，仍建议分批慢跑。
 

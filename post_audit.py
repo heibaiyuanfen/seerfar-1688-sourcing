@@ -14,7 +14,7 @@ DST = AUDIT_DST
 # SRC 由 config.py 提供
 # DST 由 config.py 提供
 
-# 跨品类词统一由 config.py 提供（默认通用词表，可在配置文件里用 off_category 覆盖）。
+# 跨品类词统一由 config.py 提供（默认通用词表，可用配置文件里的 off_category 追加本批专属词）。
 # 这里不再内置某一批品类的专用词表。
 
 

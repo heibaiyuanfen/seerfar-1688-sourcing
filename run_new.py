@@ -11,7 +11,8 @@ import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
-os.environ["SEERFAR_CONFIG"] = os.path.join(BASE, "config.seerfar20261113.json")
+# 外部已指定 SEERFAR_CONFIG 时尊重它，方便多张表各自用独立配置跑
+os.environ.setdefault("SEERFAR_CONFIG", os.path.join(BASE, "config.seerfar20261113.json"))
 if len(sys.argv) > 1:
     os.environ["LIMIT"] = str(sys.argv[1])
 

@@ -95,12 +95,15 @@ DEFAULT_OFF_CATEGORY = [
     "花洒", "淋浴", "莲蓬", "浴室", "瓷砖", "灶台", "燃气灶", "锅", "杯盖", "保温杯", "吸管刷", "水杯",
     "服装", "裤夹", "裤架", "瑜伽", "按摩", "助听器", "3d打印", "热端", "榴莲", "穴位",
     "手机壳", "保护套", "贴纸", "数据线", "充电线", "摇杆帽", "硅胶套", "华强北",
-    "拖把", "抹布", "毛巾", "尘袋", "滤网", "扫地机器人", "咖啡机", "榨汁机", "摇摇杯",
+    "拖把", "抹布", "浴巾", "尘袋", "滤网", "扫地机器人", "咖啡机", "榨汁机", "摇摇杯",
 ]
-# 可在配置文件里用 off_category 整体替换
-OFF_CATEGORY = _terms("off_category", "SEERFAR_OFF_CATEGORY") or DEFAULT_OFF_CATEGORY
+# 配置里的 off_category 作为本批次专属词「追加」到通用词表，不覆盖
+OFF_CATEGORY = list(dict.fromkeys(
+    DEFAULT_OFF_CATEGORY + _terms("off_category", "SEERFAR_OFF_CATEGORY")))
 # 可选的「SKU -> 中文检索词」映射 json（人工校准过的词条优先）
 KEYWORDS_JSON = get("keywords_json", "SEERFAR_KEYWORDS_JSON", "")
+# 本批次附加到每行备注的提示（如品牌商品风险提示）
+NOTES_EXTRA = _cfg.get("notes_extra") or []
 
 # ---- 仅 export_context.py 使用（可选工具）----
 EXPORT_OUT = get("export_out", "EXPORT_OUT", "")
@@ -111,5 +114,5 @@ __all__ = [
     "BASE", "SRC", "OUT_DIR", "DST_FULL", "DST_SAMPLE_FULL", "DST_SAMPLE_SKELETON",
     "AUDIT_SRC", "AUDIT_DST", "CHROME", "STATE", "PROFILE", "RESULTS", "IMGDIR",
     "OUT", "FULL_IMG", "LOGIN_HINT", "LIMIT", "EXPORT_OUT", "EXPORT_JSONL", "EXPORT_ZIP",
-    "CFG_PATH", "CATEGORY_TERMS", "OFF_CATEGORY", "KEYWORDS_JSON",
+    "CFG_PATH", "CATEGORY_TERMS", "OFF_CATEGORY", "KEYWORDS_JSON", "NOTES_EXTRA",
 ]
