@@ -100,6 +100,7 @@ SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python make_visual.py 20   # 目�
 | `login_1688.py` | 有头 Chrome 等扫码登录，保存 `storage_state` |
 | `batch_run.py` | **主脚本**：以图搜款 → 抓候选 → 生成全表 xlsx |
 | `build_keywords.py` | 按「中文类目 + 俄文标题」生成本批 `SKU -> 中文检索词` 映射（车型件/强型号批次建议先跑） |
+| `build_keywords_goods.py` | 杂货店铺专用：直接以源表中文类目名为核心词 + 标题规格词生成映射（类目列本身是中文名时更准） |
 | `make_sample.py` | 从全表截出前 N 条**真实抓取结果**，生成 `_样本5条_待审.xlsx` |
 | `post_audit.py` | 全表质检，产出分级「重点复核清单」 |
 | `report_batch.py` | 交付表速览：成本/置信度/待补/改选/跨品类统计（只读） |
