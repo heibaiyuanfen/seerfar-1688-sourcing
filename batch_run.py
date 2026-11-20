@@ -405,7 +405,10 @@ with sync_playwright() as p:
                               viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
     page.goto(AIR_URL, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_selector("div.searchOfferWrapper--St2OXxYo", state="attached", timeout=30000)
+    # 初始 URL 里的 imageId 是首次调试时的固定值，有时效；过期后页面是「空空如也」的空结果页，
+    # 不再有商品卡。这里只需等「上传控件」就绪即可，真正的商品卡由 search_one() 上传新图后产生。
+    page.wait_for_selector("input[type=file].image-file-reader-wrapper",
+                           state="attached", timeout=30000)
 
     def img_md5(path):
         with open(path, "rb") as f:
@@ -458,7 +461,7 @@ with sync_playwright() as p:
             res[sku] = {"cards": [], "err": str(e)[:120]}
             try:
                 page.goto(AIR_URL, wait_until="domcontentloaded", timeout=60000)
-                page.wait_for_selector("div.searchOfferWrapper--St2OXxYo",
+                page.wait_for_selector("input[type=file].image-file-reader-wrapper",
                                        state="attached", timeout=25000)
             except Exception:
                 pass
