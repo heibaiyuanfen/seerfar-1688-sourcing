@@ -65,6 +65,25 @@ SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python make_visual.py 20   # 目�
 
 > **候选重排**：图搜 Top1 把套装配件或外观相近品当主体时，`pick_best` 会在 Top6 内按「中文词元命中 + 跨品类词扣分 + 原始排序先验」保守改选同类候选；只有领先足够大且选中项有正向品类命中才改，并在备注写明「已改选候选 N」。候选池里确实没有同类时保留原 Top1 并标低置信，不会硬换。
 
+## 排障：图搜结果页等不到商品卡
+
+症状：主脚本一开始就在 `wait_for_selector("div.searchOfferWrapper--St2OXxYo")` 超时，5 条样本也全崩。
+
+`AIR_URL` 里的 `imageId` 是首次调试时写死的固定值，**有时效**；过期后打开的是「空空如也」的空结果页，自然没有商品卡。这**不是登录失效、不是风控、也不是页面改版**——关键词搜索页通常仍正常。主流程现在只等「上传控件」`input[type=file].image-file-reader-wrapper` 就绪，真正的结果由 `search_one()` 上传当前 SKU 的真实图片后产生（imageId 会自动刷新）。
+
+按顺序自查：
+
+```bash
+# 1. 只读 dump 图搜结果页：看是否有滑块/空结果/商品卡 class 是否变化
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python probe_air_page.py
+# 2. 只读单条实测：上传一张真实图片，确认能返回商品卡（正常应 > 0）
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python probe_air_upload.py
+# 3. 若登录态确实失效，才有必要重登（有头 Chrome 扫码，最多等 5 分钟）
+SEERFAR_CONFIG="D:/脚本/config.mybatch.json" python login_1688.py
+```
+
+判断依据：`probe_air_page.py` 输出里 `FLAGS` 的「滑块/验证」为 False、正文出现「空空如也」→ 就是 imageId 过期；`probe_air_upload.py` 上传后 `CARDS after upload` > 0 → 选择器与登录态都没问题，无需改解析逻辑。登录态是否过期可查 `1688_storage_state.json` 里 `cookie2` / `unb` / `skt` / `tracknick` 等凭证（`_m_h5_tk` / `xlly_s` 这类短效 token 过期属正常，页面 JS 会自动刷新）。
+
 ## 配置
 
 优先级：**环境变量 > `config.local.json` > 通用默认值**。`config.local.json` 已被 `.gitignore` 排除，**不要提交**。
