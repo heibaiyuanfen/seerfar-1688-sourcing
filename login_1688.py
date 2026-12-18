@@ -36,46 +36,60 @@ with sync_playwright() as p:
     except Exception as e:
         print("screenshot warn:", str(e)[:120], flush=True)
 
+    # 判定必须同时满足：核心登录 cookie（unb/_nk_/cookie2）齐全 + 搜索页不再跳转登录页且能读到商品卡片。
+    # 旧逻辑只看 tracknick/sgcookie 这类长效 cookie，会在登录态过期后误判「已登录」并立刻关窗。
+    CORE = {"unb", "_nk_", "cookie2"}
+    page2 = ctx.new_page()
+
+    def search_ok():
+        """用搜索页实测登录是否真的有效；返回 (ok, 卡片数)。"""
+        try:
+            page2.goto(
+                "https://s.1688.com/selloffer/offer_search.htm?keywords=" + quote("跑步腰包"),
+                wait_until="domcontentloaded", timeout=60000)
+            page2.wait_for_timeout(6000)
+            url = page2.url
+            if "login.taobao.com" in url or "login.1688.com" in url:
+                print("search still redirects to login:", url[:90], flush=True)
+                return False, 0
+            links = page2.eval_on_selector_all(
+                "a[href*='detail.1688.com/offer']", "els => els.map(e => e.href)")
+            n = len(dict.fromkeys(links))
+            print("search cards:", n, flush=True)
+            return n > 0, n
+        except Exception as e:
+            print("search probe err:", type(e).__name__, str(e)[:120], flush=True)
+            return False, 0
+
     logged = False
-    deadline = time.time() + 300  # 最多等 5 分钟
+    deadline = time.time() + 600  # 最多等 10 分钟
+    last_note = 0.0
     while time.time() < deadline:
         try:
             names = {c["name"] for c in ctx.cookies()}
-            hit = sorted(names & {"unb", "_nk_", "tracknick", "lgc", "havana_lgc", "sgcookie"})
-            cur = page.url
-            if hit and "login.taobao.com" not in cur and "login.1688.com" not in cur:
-                print("LOGIN DETECTED cookies:", hit, "url:", cur[:100], flush=True)
-                logged = True
-                break
-        except Exception:
-            pass
+            hit = sorted(names & CORE)
+            if len(hit) == len(CORE):
+                ok, n = search_ok()
+                if ok:
+                    print("LOGIN DETECTED cookies:", hit, "cards:", n, flush=True)
+                    logged = True
+                    break
+            elif time.time() - last_note > 60:
+                print("waiting for sign-in... core cookies present:", hit, flush=True)
+                last_note = time.time()
+        except Exception as e:
+            print("poll warn:", type(e).__name__, str(e)[:100], flush=True)
         time.sleep(3)
 
     print("logged:", logged, flush=True)
     if logged:
         ctx.storage_state(path=STATE)
         print("storage state saved:", STATE, flush=True)
-        kw = "7合1 清洁套装 键盘清洁刷"
-        page2 = ctx.new_page()
         try:
-            page2.goto(
-                "https://s.1688.com/selloffer/offer_search.htm?keywords=" + quote(kw),
-                wait_until="domcontentloaded", timeout=60000)
-            page2.wait_for_timeout(8000)
-            body = page2.inner_text("body")
-            print("SEARCH url:", page2.url[:140], flush=True)
-            print("SEARCH body len:", len(body), flush=True)
-            print("SEARCH body head:", body[:1200].replace("\n", " | "), flush=True)
-            links = page2.eval_on_selector_all(
-                "a[href*='detail.1688.com/offer']", "els => els.map(e => e.href)")
-            print("SEARCH offer links:", json.dumps(list(dict.fromkeys(links))[:10], ensure_ascii=False), flush=True)
-            imgs = page2.eval_on_selector_all(
-                "img", "els => els.map(e => e.src).filter(s => s && s.indexOf('alicdn') > -1)")
-            print("SEARCH alicdn imgs:", json.dumps(imgs[:8], ensure_ascii=False), flush=True)
             page2.screenshot(path=os.path.join(BASE, "1688_after_login.png"))
             print("search screenshot saved", flush=True)
         except Exception as e:
-            print("SEARCH ERR", type(e).__name__, str(e)[:200], flush=True)
+            print("screenshot warn:", str(e)[:120], flush=True)
     else:
-        print("TIMEOUT - no login detected within 5 minutes", flush=True)
+        print("TIMEOUT - no valid login within 10 minutes", flush=True)
     ctx.close()
