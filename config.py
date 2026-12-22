@@ -97,9 +97,13 @@ DEFAULT_OFF_CATEGORY = [
     "手机壳", "保护套", "贴纸", "数据线", "充电线", "摇杆帽", "硅胶套", "华强北",
     "拖把", "抹布", "浴巾", "尘袋", "滤网", "扫地机器人", "咖啡机", "榨汁机", "摇摇杯",
 ]
-# 配置里的 off_category 作为本批次专属词「追加」到通用词表，不覆盖
-OFF_CATEGORY = list(dict.fromkeys(
-    DEFAULT_OFF_CATEGORY + _terms("off_category", "SEERFAR_OFF_CATEGORY")))
+# 配置里的 off_category 作为本批次专属词「追加」到通用词表，不覆盖；
+# off_category_remove 可按批次从通用词表里剔除会造成误报的词（如儿童吸管杯批的「婴儿」「水杯」）
+OFF_CATEGORY = [
+    w for w in dict.fromkeys(
+        DEFAULT_OFF_CATEGORY + _terms("off_category", "SEERFAR_OFF_CATEGORY"))
+    if w not in set(_terms("off_category_remove", "SEERFAR_OFF_CATEGORY_REMOVE"))
+]
 # 可选的「SKU -> 中文检索词」映射 json（人工校准过的词条优先）
 KEYWORDS_JSON = get("keywords_json", "SEERFAR_KEYWORDS_JSON", "")
 # 本批次附加到每行备注的提示（如品牌商品风险提示）
